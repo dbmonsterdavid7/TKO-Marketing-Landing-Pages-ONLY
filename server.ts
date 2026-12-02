@@ -320,8 +320,7 @@ async function createServer() {
 
   const isProduction =
     process.env.NODE_ENV === "production" ||
-    (path.basename(__filename) === "server.js" &&
-      fs.existsSync(path.resolve(__dirname, "dist", "index.html")));
+    path.basename(__filename) === "server.js";
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
@@ -331,10 +330,78 @@ async function createServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, "dist");
-    const indexPath = path.join(distDir, "index.html");
-    app.use(express.static(distDir));
-    app.get("*", (_req: Request, res: Response) => {
+    const resolveDistDir = () => {
+      const candidates = [
+        path.resolve(__dirname, "dist"),
+        path.resolve(process.cwd(), "dist"),
+      ];
+      return (
+        candidates.find((dir) => fs.existsSync(path.join(dir, "index.html"))) ||
+        candidates[0]
+      );
+    };
+
+    let buildPromise: Promise<void> | null = null;
+    const ensureDistBuilt = async () => {
+      if (fs.existsSync(path.join(resolveDistDir(), "index.html"))) {
+        return;
+      }
+      if (!buildPromise) {
+        console.log("[Build] dist/index.html not found; building Vite frontend...");
+        buildPromise = (async () => {
+          try {
+            const { build } = await import("vite");
+            await build({
+              root: __dirname,
+              mode: "production",
+            });
+            console.log("[Build] Frontend build completed.");
+          } catch (err) {
+            console.error(
+              "[Build] Automatic Vite build failed:",
+              err instanceof Error ? err.message : err
+            );
+          }
+        })();
+      }
+      await buildPromise;
+    };
+
+    if (!fs.existsSync(path.join(resolveDistDir(), "index.html"))) {
+      void ensureDistBuilt();
+    }
+
+    let fallbackViteMiddlewares: express.RequestHandler | null = null;
+    const getFallbackVite = async () => {
+      if (fallbackViteMiddlewares) return fallbackViteMiddlewares;
+      const { createServer: createViteServer } = await import("vite");
+      const vite = await createViteServer({
+        root: __dirname,
+        server: { middlewareMode: true },
+        appType: "spa",
+      });
+      fallbackViteMiddlewares = vite.middlewares as unknown as express.RequestHandler;
+      return fallbackViteMiddlewares;
+    };
+
+    app.use(async (req: Request, res: Response, next) => {
+      if (req.path.startsWith("/api/")) {
+        next();
+        return;
+      }
+      await ensureDistBuilt();
+      const distDir = resolveDistDir();
+      if (fs.existsSync(path.join(distDir, "index.html"))) {
+        express.static(distDir)(req, res, next);
+      } else {
+        const viteMw = await getFallbackVite();
+        viteMw(req, res, next);
+      }
+    });
+
+    app.get("*", async (_req: Request, res: Response) => {
+      await ensureDistBuilt();
+      const indexPath = path.join(resolveDistDir(), "index.html");
       if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
       } else {
