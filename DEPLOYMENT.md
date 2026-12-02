@@ -34,3 +34,14 @@ If you are using subdomains (like `wellness.yourdomain.com`), ensure the subdoma
 
 ## 5. SSL
 Ensure you have an SSL certificate active on Hostinger (Life-time Free SSL is usually included) to serve your site over HTTPS.
+
+## 6. Hostinger Node.js Web App (Express + GitHub Auto-Deploy)
+When hosting via Hostinger **Web Apps** connected to GitHub:
+- **Framework Preset:** `Express`
+- **Entry File:** `server.js`
+- **Build Command:** `npm run build`
+- **Environment Variables (in Hostinger hPanel):**
+  - `GHL_PRIVATE_TOKEN` = your GoHighLevel Private Integration Token
+  - `GHL_LOCATION_ID` = your GoHighLevel sub-account Location ID
+
+

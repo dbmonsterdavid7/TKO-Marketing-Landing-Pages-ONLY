@@ -237,7 +237,6 @@ export default function QualificationBookingBox({
     const syncLead = fetch("/api/ghl/quiz-lead", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      keepalive: true,
       body: JSON.stringify({
         fullName,
         email,
@@ -252,7 +251,7 @@ export default function QualificationBookingBox({
       window.setTimeout(resolve, 900);
     });
     const maxWait = new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 2500);
+      window.setTimeout(resolve, 3500);
     });
 
     await Promise.all([minDelay, Promise.race([syncLead, maxWait])]);

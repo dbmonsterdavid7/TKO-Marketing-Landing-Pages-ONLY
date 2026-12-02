@@ -200,8 +200,8 @@ async function createServer() {
       source: "Qualification Quiz",
     };
 
-    const sendUpsert = (payload: Record<string, unknown>) =>
-      fetch(`${GHL_API_BASE}/contacts/upsert`, {
+    const sendUpsert = async (payload: Record<string, unknown>) => {
+      const response = await fetch(`${GHL_API_BASE}/contacts/upsert`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -212,6 +212,26 @@ async function createServer() {
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(6000),
       });
+      return response;
+    };
+
+    const extractSafeGhlError = async (response: globalThis.Response): Promise<string> => {
+      try {
+        const text = await response.text();
+        if (!text) return `HTTP ${response.status}`;
+        const parsed = JSON.parse(text) as { message?: unknown; error?: unknown };
+        const msg = parsed?.message ?? parsed?.error;
+        if (Array.isArray(msg)) {
+          return msg.map(String).join("; ").slice(0, 200);
+        }
+        if (typeof msg === "string" && msg.trim()) {
+          return msg.trim().slice(0, 200);
+        }
+        return `HTTP ${response.status}`;
+      } catch {
+        return `HTTP ${response.status}`;
+      }
+    };
 
     try {
       let upsertRes: globalThis.Response;
@@ -230,8 +250,9 @@ async function createServer() {
         }
 
         if (upsertRes.status === 400 || upsertRes.status === 422) {
+          const customReason = await extractSafeGhlError(upsertRes);
           console.warn(
-            `[GHL] Upsert with customFields returned ${upsertRes.status}; retrying with core contact fields only.`
+            `[GHL] Upsert with customFields returned ${upsertRes.status} (${customReason}); retrying with core contact fields only.`
           );
           upsertRes = await sendUpsert(baseUpsertPayload);
         }
@@ -239,8 +260,23 @@ async function createServer() {
         upsertRes = await sendUpsert(baseUpsertPayload);
       }
 
+      if (upsertRes.status === 400 || upsertRes.status === 422) {
+        const conflictReason = await extractSafeGhlError(upsertRes);
+        console.warn(
+          `[GHL] Upsert with email+phone returned ${upsertRes.status} (${conflictReason}); retrying email-only.`
+        );
+        const { phone: _omittedPhone, ...emailOnlyPayload } = baseUpsertPayload;
+        upsertRes = await sendUpsert(emailOnlyPayload);
+
+        if (upsertRes.status === 400 || upsertRes.status === 422) {
+          const { email: _omittedEmail, ...phoneOnlyPayload } = baseUpsertPayload;
+          upsertRes = await sendUpsert(phoneOnlyPayload);
+        }
+      }
+
       if (!upsertRes.ok) {
-        console.error(`[GHL] Contact upsert failed with HTTP ${upsertRes.status}`);
+        const failureReason = await extractSafeGhlError(upsertRes);
+        console.error(`[GHL] Contact upsert failed with HTTP ${upsertRes.status}: ${failureReason}`);
         res.status(502).json({ ok: false, error: "Unable to sync contact right now." });
         return;
       }
@@ -274,6 +310,7 @@ async function createServer() {
         }
       }
 
+      console.log("[GHL] Quiz lead synced and tagged successfully.");
       res.status(200).json({ ok: true, synced: true });
     } catch {
       console.error("[GHL] Contact upsert request threw an unexpected error.");
@@ -281,7 +318,12 @@ async function createServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    (path.basename(__filename) === "server.js" &&
+      fs.existsSync(path.resolve(__dirname, "dist", "index.html")));
+
+  if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
