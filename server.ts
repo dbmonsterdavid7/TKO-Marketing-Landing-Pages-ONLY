@@ -173,7 +173,7 @@ async function createServer() {
     const lastName = nameParts.slice(1).join(" ");
 
     const customFieldIds = await getLocationCustomFieldIds(locationId, token);
-    const customFieldsPayload: Array<{ id: string; field_value: string }> = [];
+    const resolvedCustomEntries: Array<{ id: string; val: string }> = [];
 
     const desiredCustomValues: Array<[string, string]> = [
       ["hardscape_focus", serviceType],
@@ -185,11 +185,11 @@ async function createServer() {
       if (!value) continue;
       const resolvedId = customFieldIds.get(normalizeFieldIdentifier(key));
       if (resolvedId) {
-        customFieldsPayload.push({ id: resolvedId, field_value: value });
+        resolvedCustomEntries.push({ id: resolvedId, val: value });
       }
     }
 
-    const upsertPayload: Record<string, unknown> = {
+    const baseUpsertPayload: Record<string, unknown> = {
       locationId,
       firstName,
       lastName,
@@ -200,12 +200,8 @@ async function createServer() {
       source: "Qualification Quiz",
     };
 
-    if (customFieldsPayload.length > 0) {
-      upsertPayload.customFields = customFieldsPayload;
-    }
-
-    try {
-      const upsertRes = await fetch(`${GHL_API_BASE}/contacts/upsert`, {
+    const sendUpsert = (payload: Record<string, unknown>) =>
+      fetch(`${GHL_API_BASE}/contacts/upsert`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -213,11 +209,38 @@ async function createServer() {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify(upsertPayload),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(6000),
       });
 
+    try {
+      let upsertRes: globalThis.Response;
+
+      if (resolvedCustomEntries.length > 0) {
+        upsertRes = await sendUpsert({
+          ...baseUpsertPayload,
+          customFields: resolvedCustomEntries.map(({ id, val }) => ({ id, field_value: val })),
+        });
+
+        if (upsertRes.status === 400 || upsertRes.status === 422) {
+          upsertRes = await sendUpsert({
+            ...baseUpsertPayload,
+            customFields: resolvedCustomEntries.map(({ id, val }) => ({ id, value: val })),
+          });
+        }
+
+        if (upsertRes.status === 400 || upsertRes.status === 422) {
+          console.warn(
+            `[GHL] Upsert with customFields returned ${upsertRes.status}; retrying with core contact fields only.`
+          );
+          upsertRes = await sendUpsert(baseUpsertPayload);
+        }
+      } else {
+        upsertRes = await sendUpsert(baseUpsertPayload);
+      }
+
       if (!upsertRes.ok) {
+        console.error(`[GHL] Contact upsert failed with HTTP ${upsertRes.status}`);
         res.status(502).json({ ok: false, error: "Unable to sync contact right now." });
         return;
       }
@@ -229,21 +252,31 @@ async function createServer() {
       const contactId = upsertData?.contact?.id || upsertData?.id || "";
 
       if (contactId) {
-        await fetch(`${GHL_API_BASE}/contacts/${encodeURIComponent(contactId)}/tags`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Version: GHL_API_VERSION,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({ tags: [QUIZ_TAG] }),
-          signal: AbortSignal.timeout(5000),
-        }).catch(() => undefined);
+        const tagRes = await fetch(
+          `${GHL_API_BASE}/contacts/${encodeURIComponent(contactId)}/tags`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Version: GHL_API_VERSION,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({ tags: [QUIZ_TAG] }),
+            signal: AbortSignal.timeout(5000),
+          }
+        ).catch(() => null);
+
+        if (!tagRes || !tagRes.ok) {
+          console.error(
+            `[GHL] Failed to apply tag "${QUIZ_TAG}" (status: ${tagRes ? tagRes.status : "network error"})`
+          );
+        }
       }
 
       res.status(200).json({ ok: true, synced: true });
     } catch {
+      console.error("[GHL] Contact upsert request threw an unexpected error.");
       res.status(502).json({ ok: false, error: "Unable to sync contact right now." });
     }
   });
@@ -270,6 +303,11 @@ async function createServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    if (!process.env.GHL_PRIVATE_TOKEN?.trim() || !process.env.GHL_LOCATION_ID?.trim()) {
+      console.warn(
+        "[GHL] GHL_PRIVATE_TOKEN or GHL_LOCATION_ID is not set — quiz submissions will not sync to GoHighLevel until both secrets are configured."
+      );
+    }
   });
 }
 

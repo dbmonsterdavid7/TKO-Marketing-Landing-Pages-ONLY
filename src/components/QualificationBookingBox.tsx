@@ -234,13 +234,10 @@ export default function QualificationBookingBox({
 
     setIsCheckingTerritory(true);
 
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 3000);
-
     const syncLead = fetch("/api/ghl/quiz-lead", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
+      keepalive: true,
       body: JSON.stringify({
         fullName,
         email,
@@ -249,15 +246,16 @@ export default function QualificationBookingBox({
         serviceType: answers.serviceType,
         monthlyRevenue: answers.monthlyRevenue,
       }),
-    })
-      .catch(() => undefined)
-      .finally(() => window.clearTimeout(timeoutId));
+    }).catch(() => undefined);
 
     const minDelay = new Promise<void>((resolve) => {
       window.setTimeout(resolve, 900);
     });
+    const maxWait = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 2500);
+    });
 
-    await Promise.allSettled([syncLead, minDelay]);
+    await Promise.all([minDelay, Promise.race([syncLead, maxWait])]);
     setIsCheckingTerritory(false);
     setStep("qualified");
   };
