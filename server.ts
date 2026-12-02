@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.PORT || 3000;
 const GHL_API_BASE = "https://services.leadconnectorhq.com";
 const GHL_API_VERSION = "2021-07-28";
 const QUIZ_TAG = "quiz-submitted";
@@ -330,94 +330,41 @@ async function createServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const resolveDistDir = () => {
-      const candidates = [
-        path.resolve(__dirname, "dist"),
-        path.resolve(process.cwd(), "dist"),
-      ];
-      return (
-        candidates.find((dir) => fs.existsSync(path.join(dir, "index.html"))) ||
-        candidates[0]
-      );
-    };
+    const candidates = [
+      path.resolve(__dirname, "dist"),
+      path.resolve(process.cwd(), "dist"),
+    ];
+    const distDir =
+      candidates.find((dir) => fs.existsSync(path.join(dir, "index.html"))) ||
+      candidates[0];
+    const indexPath = path.join(distDir, "index.html");
 
-    let buildPromise: Promise<void> | null = null;
-    const ensureDistBuilt = async () => {
-      if (fs.existsSync(path.join(resolveDistDir(), "index.html"))) {
-        return;
-      }
-      if (!buildPromise) {
-        console.log("[Build] dist/index.html not found; building Vite frontend...");
-        buildPromise = (async () => {
-          try {
-            const { build } = await import("vite");
-            await build({
-              root: __dirname,
-              mode: "production",
-            });
-            console.log("[Build] Frontend build completed.");
-          } catch (err) {
-            console.error(
-              "[Build] Automatic Vite build failed:",
-              err instanceof Error ? err.message : err
-            );
-          }
-        })();
-      }
-      await buildPromise;
-    };
-
-    if (!fs.existsSync(path.join(resolveDistDir(), "index.html"))) {
-      void ensureDistBuilt();
-    }
-
-    let fallbackViteMiddlewares: express.RequestHandler | null = null;
-    const getFallbackVite = async () => {
-      if (fallbackViteMiddlewares) return fallbackViteMiddlewares;
-      const { createServer: createViteServer } = await import("vite");
-      const vite = await createViteServer({
-        root: __dirname,
-        server: { middlewareMode: true },
-        appType: "spa",
-      });
-      fallbackViteMiddlewares = vite.middlewares as unknown as express.RequestHandler;
-      return fallbackViteMiddlewares;
-    };
-
-    app.use(async (req: Request, res: Response, next) => {
-      if (req.path.startsWith("/api/")) {
-        next();
-        return;
-      }
-      await ensureDistBuilt();
-      const distDir = resolveDistDir();
-      if (fs.existsSync(path.join(distDir, "index.html"))) {
-        express.static(distDir)(req, res, next);
-      } else {
-        const viteMw = await getFallbackVite();
-        viteMw(req, res, next);
-      }
-    });
-
-    app.get("*", async (_req: Request, res: Response) => {
-      await ensureDistBuilt();
-      const indexPath = path.join(resolveDistDir(), "index.html");
+    app.use(express.static(distDir));
+    app.get("*", (_req: Request, res: Response) => {
       if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
       } else {
-        res.status(404).send("Application build not found.");
+        res
+          .status(503)
+          .send("Frontend build (dist/index.html) not found. Set Build Command to npm run build.");
       }
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  const onListening = () => {
+    console.log(`Server listening on ${PORT}`);
     if (!process.env.GHL_PRIVATE_TOKEN?.trim() || !process.env.GHL_LOCATION_ID?.trim()) {
       console.warn(
         "[GHL] GHL_PRIVATE_TOKEN or GHL_LOCATION_ID is not set — quiz submissions will not sync to GoHighLevel until both secrets are configured."
       );
     }
-  });
+  };
+
+  if (typeof PORT === "string" && Number.isNaN(Number(PORT))) {
+    app.listen(PORT, onListening);
+  } else {
+    app.listen(Number(PORT), "0.0.0.0", onListening);
+  }
 }
 
 createServer().catch((err) => {
