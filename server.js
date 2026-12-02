@@ -1,0 +1,285 @@
+// server.ts
+import "dotenv/config";
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+var __filename = fileURLToPath(import.meta.url);
+var __dirname = path.dirname(__filename);
+var PORT = Number(process.env.PORT) || 3e3;
+var GHL_API_BASE = "https://services.leadconnectorhq.com";
+var GHL_API_VERSION = "2021-07-28";
+var QUIZ_TAG = "quiz-submitted";
+var customFieldCache = /* @__PURE__ */ new Map();
+var CUSTOM_FIELD_CACHE_TTL_MS = 5 * 60 * 1e3;
+var rateLimitStore = /* @__PURE__ */ new Map();
+var RATE_LIMIT_WINDOW_MS = 10 * 60 * 1e3;
+var RATE_LIMIT_MAX_REQUESTS = 20;
+function isRateLimited(ip) {
+  const now = Date.now();
+  if (rateLimitStore.size > 2e3) {
+    for (const [key, entry] of rateLimitStore.entries()) {
+      if (entry.resetAt <= now) {
+        rateLimitStore.delete(key);
+      }
+    }
+  }
+  const current = rateLimitStore.get(ip);
+  if (!current || current.resetAt <= now) {
+    rateLimitStore.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  if (current.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return true;
+  }
+  current.count += 1;
+  return false;
+}
+function normalizeFieldIdentifier(raw) {
+  return raw.trim().toLowerCase().replace(/^contact\./, "").replace(/[{}]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+}
+function cleanString(value, maxLength) {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+}
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+async function getLocationCustomFieldIds(locationId, token) {
+  const cached = customFieldCache.get(locationId);
+  if (cached && Date.now() - cached.fetchedAt < CUSTOM_FIELD_CACHE_TTL_MS) {
+    return cached.byNormalizedKey;
+  }
+  const byNormalizedKey = /* @__PURE__ */ new Map();
+  try {
+    const response = await fetch(
+      `${GHL_API_BASE}/locations/${encodeURIComponent(locationId)}/customFields`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Version: GHL_API_VERSION,
+          Accept: "application/json"
+        },
+        signal: AbortSignal.timeout(5e3)
+      }
+    );
+    if (!response.ok) {
+      return byNormalizedKey;
+    }
+    const data = await response.json();
+    const fields = Array.isArray(data?.customFields) ? data.customFields : [];
+    for (const field of fields) {
+      if (!field || typeof field.id !== "string" || !field.id) continue;
+      if (typeof field.fieldKey === "string" && field.fieldKey.trim()) {
+        byNormalizedKey.set(normalizeFieldIdentifier(field.fieldKey), field.id);
+      }
+      if (typeof field.name === "string" && field.name.trim()) {
+        const normalizedName = normalizeFieldIdentifier(field.name);
+        if (!byNormalizedKey.has(normalizedName)) {
+          byNormalizedKey.set(normalizedName, field.id);
+        }
+      }
+    }
+    customFieldCache.set(locationId, {
+      fetchedAt: Date.now(),
+      byNormalizedKey
+    });
+  } catch {
+  }
+  return byNormalizedKey;
+}
+async function createServer() {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "16kb" }));
+  app.post("/api/ghl/quiz-lead", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isRateLimited(clientIp)) {
+      res.status(429).json({ ok: false, error: "Too many submissions. Please try again later." });
+      return;
+    }
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      res.status(400).json({ ok: false, error: "Invalid request payload." });
+      return;
+    }
+    const body = req.body;
+    const fullName = cleanString(body.fullName, 120);
+    const email = cleanString(body.email, 254).toLowerCase();
+    const phone = cleanString(body.phone, 40);
+    const companyName = cleanString(body.companyName, 150);
+    const serviceType = cleanString(body.serviceType, 150);
+    const monthlyRevenue = cleanString(body.monthlyRevenue, 100);
+    if (!fullName || !email || !isValidEmail(email) || !phone || !/\d/.test(phone) || !companyName) {
+      res.status(400).json({ ok: false, error: "Please complete all required contact fields." });
+      return;
+    }
+    const token = process.env.GHL_PRIVATE_TOKEN?.trim() || "";
+    const locationId = process.env.GHL_LOCATION_ID?.trim() || "";
+    if (!token || !locationId) {
+      res.status(202).json({ ok: true, synced: false });
+      return;
+    }
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts[0] || fullName;
+    const lastName = nameParts.slice(1).join(" ");
+    const customFieldIds = await getLocationCustomFieldIds(locationId, token);
+    const resolvedCustomEntries = [];
+    const desiredCustomValues = [
+      ["hardscape_focus", serviceType],
+      ["monthly_revenue", monthlyRevenue],
+      ["company_namellc", companyName]
+    ];
+    for (const [key, value] of desiredCustomValues) {
+      if (!value) continue;
+      const resolvedId = customFieldIds.get(normalizeFieldIdentifier(key));
+      if (resolvedId) {
+        resolvedCustomEntries.push({ id: resolvedId, val: value });
+      }
+    }
+    const baseUpsertPayload = {
+      locationId,
+      firstName,
+      lastName,
+      name: fullName,
+      email,
+      phone,
+      companyName,
+      source: "Qualification Quiz"
+    };
+    const sendUpsert = async (payload) => {
+      const response = await fetch(`${GHL_API_BASE}/contacts/upsert`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Version: GHL_API_VERSION,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(6e3)
+      });
+      return response;
+    };
+    const extractSafeGhlError = async (response) => {
+      try {
+        const text = await response.text();
+        if (!text) return `HTTP ${response.status}`;
+        const parsed = JSON.parse(text);
+        const msg = parsed?.message ?? parsed?.error;
+        if (Array.isArray(msg)) {
+          return msg.map(String).join("; ").slice(0, 200);
+        }
+        if (typeof msg === "string" && msg.trim()) {
+          return msg.trim().slice(0, 200);
+        }
+        return `HTTP ${response.status}`;
+      } catch {
+        return `HTTP ${response.status}`;
+      }
+    };
+    try {
+      let upsertRes;
+      if (resolvedCustomEntries.length > 0) {
+        upsertRes = await sendUpsert({
+          ...baseUpsertPayload,
+          customFields: resolvedCustomEntries.map(({ id, val }) => ({ id, field_value: val }))
+        });
+        if (upsertRes.status === 400 || upsertRes.status === 422) {
+          upsertRes = await sendUpsert({
+            ...baseUpsertPayload,
+            customFields: resolvedCustomEntries.map(({ id, val }) => ({ id, value: val }))
+          });
+        }
+        if (upsertRes.status === 400 || upsertRes.status === 422) {
+          const customReason = await extractSafeGhlError(upsertRes);
+          console.warn(
+            `[GHL] Upsert with customFields returned ${upsertRes.status} (${customReason}); retrying with core contact fields only.`
+          );
+          upsertRes = await sendUpsert(baseUpsertPayload);
+        }
+      } else {
+        upsertRes = await sendUpsert(baseUpsertPayload);
+      }
+      if (upsertRes.status === 400 || upsertRes.status === 422) {
+        const conflictReason = await extractSafeGhlError(upsertRes);
+        console.warn(
+          `[GHL] Upsert with email+phone returned ${upsertRes.status} (${conflictReason}); retrying email-only.`
+        );
+        const { phone: _omittedPhone, ...emailOnlyPayload } = baseUpsertPayload;
+        upsertRes = await sendUpsert(emailOnlyPayload);
+        if (upsertRes.status === 400 || upsertRes.status === 422) {
+          const { email: _omittedEmail, ...phoneOnlyPayload } = baseUpsertPayload;
+          upsertRes = await sendUpsert(phoneOnlyPayload);
+        }
+      }
+      if (!upsertRes.ok) {
+        const failureReason = await extractSafeGhlError(upsertRes);
+        console.error(`[GHL] Contact upsert failed with HTTP ${upsertRes.status}: ${failureReason}`);
+        res.status(502).json({ ok: false, error: "Unable to sync contact right now." });
+        return;
+      }
+      const upsertData = await upsertRes.json();
+      const contactId = upsertData?.contact?.id || upsertData?.id || "";
+      if (contactId) {
+        const tagRes = await fetch(
+          `${GHL_API_BASE}/contacts/${encodeURIComponent(contactId)}/tags`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Version: GHL_API_VERSION,
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({ tags: [QUIZ_TAG] }),
+            signal: AbortSignal.timeout(5e3)
+          }
+        ).catch(() => null);
+        if (!tagRes || !tagRes.ok) {
+          console.error(
+            `[GHL] Failed to apply tag "${QUIZ_TAG}" (status: ${tagRes ? tagRes.status : "network error"})`
+          );
+        }
+      }
+      console.log("[GHL] Quiz lead synced and tagged successfully.");
+      res.status(200).json({ ok: true, synced: true });
+    } catch {
+      console.error("[GHL] Contact upsert request threw an unexpected error.");
+      res.status(502).json({ ok: false, error: "Unable to sync contact right now." });
+    }
+  });
+  const isProduction = process.env.NODE_ENV === "production" || path.basename(__filename) === "server.js" && fs.existsSync(path.resolve(__dirname, "dist", "index.html"));
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa"
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, "dist");
+    const indexPath = path.join(distDir, "index.html");
+    app.use(express.static(distDir));
+    app.get("*", (_req, res) => {
+      if (fs.existsSync(indexPath)) {
+        res.sendFile(indexPath);
+      } else {
+        res.status(404).send("Application build not found.");
+      }
+    });
+  }
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    if (!process.env.GHL_PRIVATE_TOKEN?.trim() || !process.env.GHL_LOCATION_ID?.trim()) {
+      console.warn(
+        "[GHL] GHL_PRIVATE_TOKEN or GHL_LOCATION_ID is not set — quiz submissions will not sync to GoHighLevel until both secrets are configured."
+      );
+    }
+  });
+}
+createServer().catch((err) => {
+  console.error("Failed to start server:", err instanceof Error ? err.message : err);
+  process.exit(1);
+});
