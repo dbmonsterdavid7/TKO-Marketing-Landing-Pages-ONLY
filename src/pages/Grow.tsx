@@ -873,7 +873,7 @@ export default function Grow() {
               </div>
               <div className="stars">★★★★★</div>
               <p className="review-text">
-                <span className="review-highlight">I'm very impressed with how quickly the leads started coming in.</span> The quality of homeowners looking for patio and retaining wall estimates has been incredible. Fast communication and zero shared lead headaches.
+                <span className="review-highlight">I'm very impressed with how quickly the leads started coming in.</span> The quality of homeowners looking for patio and retaining wall estimates has been incredible. Fast communication and zero shared lead issues.
               </p>
             </div>
 
@@ -887,7 +887,7 @@ export default function Grow() {
               </div>
               <div className="stars">★★★★★</div>
               <p className="review-text">
-                <span className="review-highlight">Takeover Marketing dialed in our Meta ads and the system actually works.</span> I was skeptical about social media ads for hardscaping, but we landed two $20k+ outdoor living jobs in our first month.
+                <span className="review-highlight">Takeover Marketing dialed in our marketing and the system actually works.</span> I was skeptical about running ads, but we landed two $15k+ outdoor living jobs in our first month.
               </p>
             </div>
 
@@ -901,7 +901,7 @@ export default function Grow() {
               </div>
               <div className="stars">★★★★★</div>
               <p className="review-text">
-                <span className="review-highlight">I found Takeover Marketing while sick of burning cash on Angi.</span> David got right to work launching our Meta and Google ads. We're booked out 6 weeks with great clients. Highly recommend.
+                <span className="review-highlight">I found Takeover marketing while burning cash on Angi's.</span> David got right to work launching our Facebook and Google ads. We're booked out 6 weeks with great clients. Highly recommend.
               </p>
             </div>
           </ReviewCarousel>
