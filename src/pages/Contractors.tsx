@@ -72,26 +72,8 @@ export default function Contractors() {
     script.async = true;
     document.body.appendChild(script);
 
-    // Wistia scripts
-    const wistiaPlayerScript = document.createElement("script");
-    wistiaPlayerScript.src = "https://fast.wistia.com/player.js";
-    wistiaPlayerScript.async = true;
-    document.body.appendChild(wistiaPlayerScript);
-
-    const wistiaEmbedScript = document.createElement("script");
-    wistiaEmbedScript.src = "https://fast.wistia.com/embed/cwj1df20sv.js";
-    wistiaEmbedScript.async = true;
-    wistiaEmbedScript.type = "module";
-    document.body.appendChild(wistiaEmbedScript);
-
     return () => {
       document.body.removeChild(script);
-      try {
-        document.body.removeChild(wistiaPlayerScript);
-      } catch (e) {}
-      try {
-        document.body.removeChild(wistiaEmbedScript);
-      } catch (e) {}
     };
   }, []);
 
@@ -155,7 +137,7 @@ export default function Contractors() {
       </div>
 
       {/* Hero Section */}
-      <section className="relative z-10 pt-4 md:pt-12 pb-4 md:pb-8 px-6 overflow-hidden">
+      <section className="relative z-10 pt-8 md:pt-16 pb-10 md:pb-14 px-6 overflow-hidden">
         <div className="max-w-5xl mx-auto text-center">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -165,35 +147,9 @@ export default function Contractors() {
             <h1 className="text-4xl md:text-6xl lg:text-7xl font-black tracking-tight mb-6 bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-600 bg-clip-text text-transparent leading-[1.08]">
               Targeted Meta &amp; Google Ads For Contractors
             </h1>
-            <h2 className="text-base md:text-xl font-normal text-zinc-600 mb-8 md:mb-12 max-w-2xl mx-auto leading-relaxed">
+            <h2 className="text-base md:text-xl font-normal text-zinc-600 mb-0 max-w-2xl mx-auto leading-relaxed">
               We run local ad campaigns that deliver exclusive, high-ticket leads — keeping your calendar booked with homeowners ready to buy.
             </h2>
-          </motion.div>
-
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1, delay: 0.4 }}
-            className="relative max-w-2xl mx-auto py-4 md:py-6"
-          >
-            <div className="aspect-video w-full rounded-2xl shadow-2xl overflow-hidden border border-zinc-100/10 bg-zinc-950">
-              <div 
-                className="w-full h-full"
-                dangerouslySetInnerHTML={{ 
-                  __html: `
-                    <style>
-                      wistia-player[media-id='cwj1df20sv']:not(:defined) { 
-                        background: center / contain no-repeat url('https://fast.wistia.com/embed/medias/cwj1df20sv/swatch'); 
-                        display: block; 
-                        filter: blur(5px); 
-                        padding-top:56.25%; 
-                      }
-                    </style>
-                    <wistia-player media-id="cwj1df20sv" aspect="1.7777777777777777" style="display:block; width:100%; height:100%;"></wistia-player>
-                  ` 
-                }} 
-              />
-            </div>
           </motion.div>
         </div>
       </section>
