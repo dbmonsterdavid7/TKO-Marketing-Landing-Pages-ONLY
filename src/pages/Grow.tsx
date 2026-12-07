@@ -291,7 +291,7 @@ export default function Grow() {
         .grow-page-root .hero-sub {
           font-size: clamp(17px, 2.5vw, 20px);
           color: #cccccc;
-          max-width: 580px;
+          max-width: 660px;
           margin: 0 auto 36px;
           line-height: 1.5;
         }
@@ -679,9 +679,9 @@ export default function Grow() {
             white-space: nowrap;
           }
           .grow-page-root .hero-sub {
-            font-size: 14.5px;
+            font-size: 14px;
             line-height: 1.45;
-            max-width: 95%;
+            max-width: 100%;
             margin: 0 auto 12px;
             color: #b5b5b5;
           }
@@ -831,7 +831,7 @@ export default function Grow() {
           </div>
           <h1>Land more hardscaping jobs<span className="hero-headline-dash hidden md:inline"> -</span> <br /><span>or you don't pay</span></h1>
           <p className="hero-sub">
-            Exclusive leads in your service area, never resold.<span className="hero-sub-extra">{" "}Stop chasing referrals and start running a predictable business with our growth system.</span>
+            20+ exclusive, qualified hardscaping opportunities every month.<span className="hidden md:inline"><br /></span>{" "}No shared leads.
           </p>
         </div>
       </section>
@@ -851,7 +851,7 @@ export default function Grow() {
           <p className="cta-desc">
             We drive high-ticket paver, patio, retaining wall, and outdoor living space leads directly through <strong>high-converting Meta and Google ads</strong>.
           </p>
-          <a href="#booking" className="btn-primary">Claim Your Exclusive Service Area</a>
+          <a href="#booking" className="btn-primary">See If Your Territory Is Available</a>
           <p className="btn-subtext">100% Exclusive Leads · Territory Protected · Zero Risk Guarantee</p>
         </div>
       </section>
@@ -905,8 +905,6 @@ export default function Grow() {
               </p>
             </div>
           </ReviewCarousel>
-
-          <p className="disclaimer">Individual results may vary based on business size, market, and how leads are handled. Results shown above are from real clients and are not a guarantee of any specific outcome.</p>
         </div>
       </section>
 
@@ -969,7 +967,7 @@ export default function Grow() {
       {/* SECOND CTA */}
       <section className="second-cta">
         <div className="container-narrow" style={{ textAlign: "center" }}>
-          <a href="#booking" className="btn-primary">Claim Your Exclusive Service Area Now</a>
+          <a href="#booking" className="btn-primary">See If Your Territory Is Available</a>
           <p className="btn-subtext">Check available zip codes and see how many qualified homeowners are searching in your area.</p>
         </div>
       </section>

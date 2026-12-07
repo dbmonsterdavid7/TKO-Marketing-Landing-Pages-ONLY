@@ -410,21 +410,20 @@ export default function QualificationBookingBox({
               <button
                 type="button"
                 className="qb-option-card"
-                onClick={() => handleServiceSelect("Other - Home Service Business")}
+                onClick={() => handleServiceSelect("Other Hardscaping / Outdoor Construction")}
               >
-                <div className="qb-option-title">Other</div>
-                <div className="qb-option-desc">Home service Business</div>
+                <div className="qb-option-title">Other Hardscaping / Outdoor Construction</div>
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 2: MONTHLY REVENUE */}
+        {/* STEP 2: ANNUAL REVENUE */}
         {step === 2 && (
           <div className="qb-step-view animate-fadeIn">
             <div className="flex justify-between items-center mb-2">
               <label className="qb-question-label mb-0">
-                What is your current monthly revenue?
+                What is your current annual revenue?
               </label>
               <button type="button" onClick={() => setStep(1)} className="text-xs text-neutral-400 hover:text-white transition">
                 ← Back
@@ -436,45 +435,37 @@ export default function QualificationBookingBox({
                 className="qb-option-card"
                 onClick={() =>
                   handleRevenueSelect(
-                    "Under $40k/mo",
+                    "under $500k/yr",
                     true,
-                    "Our performance-based growth system requires an existing operational foundation of at least $40k/month to ensure we can consistently scale your crew with high-ticket projects under our guarantee."
+                    "Our performance-based growth system requires an existing operational foundation of at least $500k/year to ensure we can consistently scale your crew with high-ticket projects under our guarantee."
                   )
                 }
               >
-                <div className="qb-option-title">Under $40k/mo</div>
+                <div className="qb-option-title">under $500k/yr</div>
               </button>
 
               <button
                 type="button"
                 className="qb-option-card"
-                onClick={() => handleRevenueSelect("$40k - $100k/mo")}
+                onClick={() => handleRevenueSelect("$500k - $1m/yr")}
               >
-                <div className="qb-option-title">$40k - $100k/mo</div>
+                <div className="qb-option-title">$500k - $1m/yr</div>
               </button>
 
               <button
                 type="button"
                 className="qb-option-card"
-                onClick={() => handleRevenueSelect("$100k - $250k/mo")}
+                onClick={() => handleRevenueSelect("$1m - $3m/yr")}
               >
-                <div className="qb-option-title">$100k - $250k/mo</div>
+                <div className="qb-option-title">$1m - $3m/yr</div>
               </button>
 
               <button
                 type="button"
                 className="qb-option-card"
-                onClick={() => handleRevenueSelect("$250k - $1m/mo")}
+                onClick={() => handleRevenueSelect("$3m/yr+")}
               >
-                <div className="qb-option-title">$250k - $1m/mo</div>
-              </button>
-
-              <button
-                type="button"
-                className="qb-option-card"
-                onClick={() => handleRevenueSelect("$1m/mo+")}
-              >
-                <div className="qb-option-title">$1m/mo+</div>
+                <div className="qb-option-title">$3m/yr+</div>
               </button>
             </div>
           </div>
@@ -875,6 +866,9 @@ export default function QualificationBookingBox({
           color: #ffffff;
           margin-bottom: 4px;
         }
+        .qb-option-title:last-child {
+          margin-bottom: 0;
+        }
         .qb-option-desc {
           font-size: 13px;
           color: #888888;
@@ -1029,6 +1023,12 @@ export default function QualificationBookingBox({
           .qb-content {
             padding: 20px 16px;
             min-height: auto;
+          }
+          .qb-option-desc {
+            display: none;
+          }
+          .qb-option-title {
+            margin-bottom: 0;
           }
           /* Give calendar embed 100% full width without extra blank space */
           .qb-content-calendar {
